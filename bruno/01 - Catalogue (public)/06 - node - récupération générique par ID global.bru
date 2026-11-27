@@ -1,0 +1,43 @@
+meta {
+  name: node - récupération générique par ID global
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Node($id: ID!) {
+    node(id: $id) {
+      id
+      __typename
+      ... on Course { title status }
+      ... on Lesson { title type }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{courseGraphqlId}}"
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("résolu en Course", function () {
+    expect(res.body.data.node.__typename).to.equal("Course");
+  });
+}
+
+docs {
+  Les IDs sont opaques (base64 de "Type:id"). `node(id)` permet au client (Relay/Apollo) de recharger n’importe quelle entité.
+}

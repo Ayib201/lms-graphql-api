@@ -1,0 +1,52 @@
+meta {
+  name: Catalogue - page 1
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Catalogue($first: Int, $after: String) {
+    courses(first: $first, after: $after, sort: NEWEST) {
+      totalCount
+      pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
+      edges {
+        cursor
+        node { id slug title summary level durationMinutes lessonsCount averageRating }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "first": 2
+  }
+}
+
+script:post-response {
+  bru.setVar("nextCursor", res.body.data.courses.pageInfo.endCursor);
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("pagination : 2 résultats sur 3, page suivante disponible", function () {
+    const c = res.body.data.courses;
+    expect(c.totalCount).to.equal(3);
+    expect(c.edges).to.have.length(2);
+    expect(c.pageInfo.hasNextPage).to.equal(true);
+  });
+}
+
+docs {
+  Pagination Relay (cursor). Le `endCursor` est enregistré dans la variable `nextCursor` pour la requête suivante. Seuls les cours PUBLISHED sont visibles anonymement.
+}

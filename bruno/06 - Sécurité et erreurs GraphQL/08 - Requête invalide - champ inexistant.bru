@@ -1,0 +1,25 @@
+meta {
+  name: Requête invalide - champ inexistant
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query { courses { edges { node { title price } } } }
+}
+
+tests {
+  test("erreur de validation GraphQL", function () {
+    expect(res.body.errors[0].message).to.contain("price");
+  });
+}
+
+docs {
+  Rejetée à la validation, avant toute exécution (schéma fortement typé).
+}

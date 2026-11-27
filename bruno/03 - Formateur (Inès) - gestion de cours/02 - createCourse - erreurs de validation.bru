@@ -1,0 +1,60 @@
+meta {
+  name: createCourse - erreurs de validation
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{inesToken}}
+}
+
+body:graphql {
+  mutation CreateCourse($input: CreateCourseInput!) {
+    createCourse(input: $input) {
+      course { id }
+      errors {
+        __typename code message path
+        ... on NotFoundError { resourceId }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "title": "X",
+      "summary": "",
+      "level": "BEGINNER",
+      "capacity": 0,
+      "language": "francais"
+    }
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("createCourse : erreur métier VALIDATION_FAILED", function () {
+    const payload = res.body.data.createCourse;
+    expect(payload.errors[0].code).to.equal("VALIDATION_FAILED");
+  });
+
+  test("plusieurs erreurs, course = null", function () {
+    expect(res.body.data.createCourse.course).to.equal(null);
+    expect(res.body.data.createCourse.errors.length).to.be.greaterThan(2);
+  });
+}
+
+docs {
+  Toutes les erreurs de validation sont renvoyées en une fois, chacune avec le `path` du champ fautif.
+}

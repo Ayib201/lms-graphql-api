@@ -1,0 +1,4 @@
+{
+  "query": "subscription OnNewLesson($courseId: ID!) { lessonPublished(courseId: $courseId) { id title type module { title } } }",
+  "variables": { "courseId": "Q291cnNlOmMx" }
+}

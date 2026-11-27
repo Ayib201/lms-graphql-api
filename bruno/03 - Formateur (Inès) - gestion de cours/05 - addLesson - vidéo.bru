@@ -1,0 +1,60 @@
+meta {
+  name: addLesson - vidéo
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{inesToken}}
+}
+
+body:graphql {
+  mutation AddLesson($input: AddLessonInput!) {
+    addLesson(input: $input) {
+      lesson { id title type position isPublished content { __typename ... on VideoContent { videoUrl durationSeconds } } }
+      errors { code message path }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "moduleId": "{{newModuleId}}",
+      "title": "Pourquoi fédérer son graphe ?",
+      "durationMinutes": 12,
+      "isPreview": true,
+      "content": {
+        "video": {
+          "videoUrl": "https://cdn.lms.test/videos/federation.mp4",
+          "durationSeconds": 720
+        }
+      }
+    }
+  }
+}
+
+script:post-response {
+  if (res.body.data?.addLesson?.lesson) bru.setVar("newLessonVideoId", res.body.data.addLesson.lesson.id);
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("addLesson : aucune erreur métier", function () {
+    expect(res.body.data.addLesson.errors).to.have.length(0);
+  });
+}
+
+docs {
+  `content` est un input `@oneOf` : exactement un des champs `video`, `article`, `quiz`.
+}

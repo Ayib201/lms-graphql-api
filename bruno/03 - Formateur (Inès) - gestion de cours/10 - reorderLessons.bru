@@ -1,0 +1,51 @@
+meta {
+  name: reorderLessons
+  type: graphql
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{inesToken}}
+}
+
+body:graphql {
+  mutation Reorder($input: ReorderLessonsInput!) {
+    reorderLessons(input: $input) {
+      module { title lessons { position title } }
+      errors { code message path }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "moduleId": "{{newModuleId}}",
+      "orderedLessonIds": [
+        "{{newLessonQuizId}}",
+        "{{newLessonVideoId}}"
+      ]
+    }
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("reorderLessons : aucune erreur métier", function () {
+    expect(res.body.data.reorderLessons.errors).to.have.length(0);
+  });
+}
+
+docs {
+  Le formateur voit aussi la leçon quiz non publiée.
+}

@@ -1,0 +1,58 @@
+meta {
+  name: submitQuiz - erreur métier NOT_ENROLLED (Bob)
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{bobToken}}
+}
+
+body:graphql {
+  mutation SubmitQuiz($input: SubmitQuizInput!) {
+    submitQuiz(input: $input) {
+      score
+      passed
+      lessonProgress { status bestScore attempts completedAt lesson { id title } }
+      errors { __typename code message path }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "lessonId": "{{lessonQuizId}}",
+      "answers": [
+        {
+          "questionId": "{{q1Id}}",
+          "choiceIds": [
+            "{{ch1Id}}"
+          ]
+        }
+      ]
+    }
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("submitQuiz : erreur métier NOT_ENROLLED", function () {
+    const payload = res.body.data.submitQuiz;
+    expect(payload.errors[0].code).to.equal("NOT_ENROLLED");
+  });
+
+  test("payload vide", function () {
+    expect(res.body.data.submitQuiz.score).to.equal(null);
+  });
+}

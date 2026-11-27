@@ -1,0 +1,4 @@
+{
+  "query": "subscription ClassActivity($courseId: ID!) { progressUpdated(courseId: $courseId) { student { displayName } status progress { percentage completedLessonsCount totalLessonsCount } } }",
+  "variables": { "courseId": "Q291cnNlOmMy" }
+}

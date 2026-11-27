@@ -1,0 +1,754 @@
+# =====================================================================
+#  LMS — Schéma GraphQL
+# =====================================================================
+
+"""Date/heure au format ISO-8601 (UTC), ex. 2026-11-27T14:30:00Z"""
+scalar DateTime
+
+"""URL absolue (http/https)"""
+scalar URL
+
+# ---------------------------------------------------------------------
+#  Directives
+# ---------------------------------------------------------------------
+
+"""
+Restreint l'accès à un champ / une opération aux rôles listés.
+Vérifiée par le serveur avant l'exécution du resolver
+(UNAUTHENTICATED si anonyme, FORBIDDEN si rôle insuffisant).
+"""
+directive @auth(requires: [Role!]! = [STUDENT]) on OBJECT | FIELD_DEFINITION
+
+"""
+Champ visible uniquement par l'utilisateur concerné ou un ADMIN.
+Champ nullable : renvoie null. Champ non-null : erreur FORBIDDEN.
+"""
+directive @ownerOrAdmin on FIELD_DEFINITION
+
+# ---------------------------------------------------------------------
+#  Enums
+# ---------------------------------------------------------------------
+
+"""Rôle applicatif d'un utilisateur."""
+enum Role {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+"""Cycle de vie éditorial d'un cours."""
+enum CourseStatus {
+  """En rédaction — visible uniquement par ses formateurs."""
+  DRAFT
+  """Soumis à validation par un administrateur."""
+  IN_REVIEW
+  """Visible dans le catalogue, ouvert aux inscriptions."""
+  PUBLISHED
+  """Retiré du catalogue ; les inscrits conservent l'accès."""
+  ARCHIVED
+}
+
+"""Niveau de difficulté."""
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+"""Type de contenu pédagogique d'une leçon."""
+enum LessonType {
+  VIDEO
+  ARTICLE
+  QUIZ
+}
+
+"""Statut d'une inscription."""
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+"""Statut de progression d'un apprenant sur une leçon."""
+enum LessonProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+"""Critères de tri du catalogue."""
+enum CourseSort {
+  RELEVANCE
+  NEWEST
+  POPULARITY
+  RATING
+  TITLE_ASC
+}
+
+"""Codes d'erreurs métier renvoyés dans les payloads de mutation."""
+enum UserErrorCode {
+  VALIDATION_FAILED
+  NOT_FOUND
+  FORBIDDEN
+  ALREADY_ENROLLED
+  NOT_ENROLLED
+  COURSE_NOT_PUBLISHED
+  COURSE_FULL
+  PREREQUISITE_NOT_MET
+  INVALID_STATE_TRANSITION
+  COURSE_HAS_NO_LESSONS
+}
+
+# ---------------------------------------------------------------------
+#  Interfaces
+# ---------------------------------------------------------------------
+
+"""Toute entité adressable par un identifiant global opaque."""
+interface Node {
+  id: ID!
+}
+
+"""Utilisateur authentifié de la plateforme, quel que soit son rôle."""
+interface User implements Node {
+  id: ID!
+  """Visible uniquement par l'utilisateur lui-même ou un ADMIN (null sinon)."""
+  email: String
+  displayName: String!
+  avatarUrl: URL
+  role: Role!
+  createdAt: DateTime!
+}
+
+"""Erreur métier prévisible, renvoyée dans le payload (et non dans `errors` GraphQL)."""
+interface UserError {
+  code: UserErrorCode!
+  """Message lisible destiné à l'utilisateur final."""
+  message: String!
+  """Chemin du champ d'input concerné, ex. ["input", "title"]."""
+  path: [String!]
+}
+
+# ---------------------------------------------------------------------
+#  Utilisateurs
+# ---------------------------------------------------------------------
+
+"""Apprenant inscrit à un ou plusieurs cours."""
+type Student implements Node & User {
+  id: ID!
+  email: String @ownerOrAdmin
+  displayName: String!
+  avatarUrl: URL
+  role: Role!
+  createdAt: DateTime!
+
+  """Inscriptions de l'apprenant (paginées)."""
+  enrollments(
+    status: EnrollmentStatus
+    first: Int = 20
+    after: String
+  ): EnrollmentConnection! @ownerOrAdmin
+}
+
+"""Formateur, auteur ou co-auteur de cours."""
+type Instructor implements Node & User {
+  id: ID!
+  email: String @ownerOrAdmin
+  displayName: String!
+  avatarUrl: URL
+  role: Role!
+  createdAt: DateTime!
+
+  """Courte biographie publique."""
+  bio: String
+  headline: String
+
+  """Cours dont il est formateur (un visiteur ne voit que les cours visibles pour lui)."""
+  courses(
+    status: CourseStatus
+    first: Int = 20
+    after: String
+  ): CourseConnection!
+}
+
+"""Administrateur de la plateforme."""
+type Admin implements Node & User {
+  id: ID!
+  email: String @ownerOrAdmin
+  displayName: String!
+  avatarUrl: URL
+  role: Role!
+  createdAt: DateTime!
+}
+
+# ---------------------------------------------------------------------
+#  Catalogue
+# ---------------------------------------------------------------------
+
+"""Catégorie thématique (arborescente) du catalogue."""
+type Category implements Node {
+  id: ID!
+  name: String!
+  slug: String!
+  parent: Category
+  children: [Category!]!
+}
+
+"""
+Cours de formation.
+Relations : N-N avec Instructor (co-animation), 1-N avec Module (ordonnés),
+1-N avec Enrollment, N-N réflexive avec Course (prérequis).
+"""
+type Course implements Node {
+  id: ID!
+  """Identifiant lisible et unique, utilisé dans les URL."""
+  slug: String!
+  title: String!
+  """Résumé court (≤ 280 caractères) affiché dans le catalogue."""
+  summary: String!
+  """Description complète (Markdown)."""
+  description: String
+  level: CourseLevel!
+  status: CourseStatus!
+  """Code langue ISO 639-1, ex. "fr"."""
+  language: String!
+  coverImageUrl: URL
+  category: Category
+  tags: [String!]!
+
+  """Formateurs du cours (relation N-N)."""
+  instructors: [Instructor!]!
+
+  """Cours à valider avant de pouvoir s'inscrire à celui-ci."""
+  prerequisites: [Course!]!
+
+  """Modules du cours, triés par `position`."""
+  modules: [Module!]!
+
+  """Durée totale estimée en minutes (somme des leçons publiées, calculée)."""
+  durationMinutes: Int!
+  """Nombre de leçons publiées."""
+  lessonsCount: Int!
+
+  """Nombre de places ; null = illimité."""
+  capacity: Int
+  """Inscriptions actives ou terminées."""
+  enrollmentsCount: Int!
+  averageRating: Float
+
+  """Inscriptions au cours — formateurs du cours et admins uniquement."""
+  enrollments(
+    status: EnrollmentStatus
+    first: Int = 20
+    after: String
+  ): EnrollmentConnection! @auth(requires: [INSTRUCTOR, ADMIN])
+
+  """Inscription de l'utilisateur courant à ce cours (null si non inscrit)."""
+  viewerEnrollment: Enrollment
+
+  publishedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+"""Chapitre d'un cours, regroupant des leçons ordonnées."""
+type Module implements Node {
+  id: ID!
+  course: Course!
+  title: String!
+  description: String
+  """Ordre d'affichage dans le cours (1-based)."""
+  position: Int!
+  """Leçons du module, triées par `position` (les non publiées ne sont visibles que des formateurs)."""
+  lessons: [Lesson!]!
+  durationMinutes: Int!
+}
+
+"""Unité pédagogique élémentaire."""
+type Lesson implements Node {
+  id: ID!
+  module: Module!
+  title: String!
+  position: Int!
+  type: LessonType!
+  durationMinutes: Int!
+  """Si true, consultable sans inscription (aperçu gratuit)."""
+  isPreview: Boolean!
+  """Une leçon non publiée n'est visible que par les formateurs."""
+  isPublished: Boolean!
+  publishedAt: DateTime
+
+  """
+  Contenu pédagogique. Null si l'utilisateur n'est ni inscrit ni formateur
+  et que la leçon n'est pas un aperçu.
+  """
+  content: LessonContent
+
+  """Progression de l'utilisateur courant sur cette leçon (null si non inscrit)."""
+  viewerProgress: LessonProgress
+}
+
+"""Contenu polymorphe d'une leçon selon son type."""
+union LessonContent = VideoContent | ArticleContent | QuizContent
+
+type VideoContent {
+  videoUrl: URL!
+  durationSeconds: Int!
+  transcript: String
+  subtitlesUrl: URL
+}
+
+type ArticleContent {
+  """Corps de l'article (Markdown)."""
+  body: String!
+  estimatedReadingMinutes: Int!
+}
+
+type QuizContent {
+  """Score minimal (0-100) pour valider la leçon."""
+  passingScore: Int!
+  questions: [QuizQuestion!]!
+}
+
+type QuizQuestion {
+  id: ID!
+  prompt: String!
+  choices: [QuizChoice!]!
+  allowMultiple: Boolean!
+}
+
+"""Choix de réponse. La bonne réponse n'est jamais exposée : la correction est faite côté serveur."""
+type QuizChoice {
+  id: ID!
+  label: String!
+}
+
+# ---------------------------------------------------------------------
+#  Inscriptions & progression
+# ---------------------------------------------------------------------
+
+"""
+Inscription d'un étudiant à un cours : table d'association de la relation
+N-N Student–Course, enrichie d'un statut et d'une progression.
+"""
+type Enrollment implements Node {
+  id: ID!
+  student: Student!
+  course: Course!
+  status: EnrollmentStatus!
+  enrolledAt: DateTime!
+  completedAt: DateTime
+  expiresAt: DateTime
+  """Progression agrégée, calculée à partir des LessonProgress."""
+  progress: CourseProgress!
+}
+
+"""Vue agrégée de la progression d'un apprenant sur un cours."""
+type CourseProgress {
+  """Pourcentage de leçons complétées (0-100)."""
+  percentage: Float!
+  completedLessonsCount: Int!
+  totalLessonsCount: Int!
+  """Prochaine leçon recommandée (première non complétée), null si terminé."""
+  nextLesson: Lesson
+  lastActivityAt: DateTime
+  """Détail de la progression par leçon publiée."""
+  lessons: [LessonProgress!]!
+}
+
+"""Progression d'un apprenant sur une leçon."""
+type LessonProgress {
+  lesson: Lesson!
+  status: LessonProgressStatus!
+  """Position de lecture vidéo en secondes (reprise)."""
+  lastPositionSeconds: Int
+  """Meilleur score obtenu au quiz (0-100)."""
+  bestScore: Int
+  attempts: Int!
+  startedAt: DateTime
+  completedAt: DateTime
+}
+
+# ---------------------------------------------------------------------
+#  Pagination Relay
+# ---------------------------------------------------------------------
+
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+
+type CourseConnection {
+  edges: [CourseEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type CourseEdge {
+  cursor: String!
+  node: Course!
+}
+
+type EnrollmentConnection {
+  edges: [EnrollmentEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type EnrollmentEdge {
+  cursor: String!
+  node: Enrollment!
+}
+
+# ---------------------------------------------------------------------
+#  Inputs — lecture
+# ---------------------------------------------------------------------
+
+"""Filtres du catalogue (combinés en ET)."""
+input CourseFilter {
+  """Recherche plein texte sur titre, résumé et tags."""
+  query: String
+  levels: [CourseLevel!]
+  """Inclut les sous-catégories."""
+  categoryId: ID
+  """Le cours doit porter au moins un de ces tags."""
+  tags: [String!]
+  instructorId: ID
+  language: String
+  maxDurationMinutes: Int
+  """Par défaut [PUBLISHED]. Les brouillons ne sont renvoyés qu'à leurs formateurs / aux admins."""
+  status: [CourseStatus!]
+}
+
+# ---------------------------------------------------------------------
+#  Inputs — écriture
+# ---------------------------------------------------------------------
+
+input CreateCourseInput {
+  title: String!
+  summary: String!
+  description: String
+  level: CourseLevel!
+  language: String! = "fr"
+  categoryId: ID
+  tags: [String!] = []
+  coverImageUrl: URL
+  capacity: Int
+  """Co-formateurs. Le créateur (s'il est INSTRUCTOR) est ajouté automatiquement."""
+  coInstructorIds: [ID!] = []
+  prerequisiteIds: [ID!] = []
+}
+
+"""Mise à jour partielle : seuls les champs fournis sont modifiés."""
+input UpdateCourseInput {
+  courseId: ID!
+  title: String
+  summary: String
+  description: String
+  level: CourseLevel
+  categoryId: ID
+  tags: [String!]
+  coverImageUrl: URL
+  capacity: Int
+}
+
+input AddModuleInput {
+  courseId: ID!
+  title: String!
+  description: String
+  """Position souhaitée ; par défaut en dernier."""
+  position: Int
+}
+
+input VideoContentInput {
+  videoUrl: URL!
+  durationSeconds: Int!
+  transcript: String
+}
+
+input ArticleContentInput {
+  body: String!
+}
+
+input QuizChoiceInput {
+  label: String!
+  isCorrect: Boolean!
+}
+
+input QuizQuestionInput {
+  prompt: String!
+  choices: [QuizChoiceInput!]!
+  allowMultiple: Boolean = false
+}
+
+input QuizContentInput {
+  passingScore: Int!
+  questions: [QuizQuestionInput!]!
+}
+
+"""Contenu d'une leçon : exactement UN des champs doit être renseigné (@oneOf)."""
+input LessonContentInput @oneOf {
+  video: VideoContentInput
+  article: ArticleContentInput
+  quiz: QuizContentInput
+}
+
+input AddLessonInput {
+  moduleId: ID!
+  title: String!
+  durationMinutes: Int!
+  isPreview: Boolean = false
+  position: Int
+  content: LessonContentInput!
+}
+
+input UpdateLessonInput {
+  lessonId: ID!
+  title: String
+  durationMinutes: Int
+  isPreview: Boolean
+  content: LessonContentInput
+}
+
+input ReorderLessonsInput {
+  moduleId: ID!
+  """Liste complète des IDs de leçons du module dans le nouvel ordre."""
+  orderedLessonIds: [ID!]!
+}
+
+input EnrollInCourseInput {
+  courseId: ID!
+  """ADMIN uniquement : inscrire un autre étudiant. Par défaut : le viewer."""
+  studentId: ID
+}
+
+input UpdateLessonProgressInput {
+  lessonId: ID!
+  """Position de lecture vidéo (reprise)."""
+  lastPositionSeconds: Int
+}
+
+input CompleteLessonInput {
+  lessonId: ID!
+}
+
+input QuizAnswerInput {
+  questionId: ID!
+  choiceIds: [ID!]!
+}
+
+input SubmitQuizInput {
+  lessonId: ID!
+  answers: [QuizAnswerInput!]!
+}
+
+# ---------------------------------------------------------------------
+#  Erreurs métier
+# ---------------------------------------------------------------------
+
+"""Erreur de validation d'un champ d'input."""
+type ValidationError implements UserError {
+  code: UserErrorCode!
+  message: String!
+  path: [String!]
+}
+
+"""Ressource introuvable ou non visible pour l'utilisateur courant."""
+type NotFoundError implements UserError {
+  code: UserErrorCode!
+  message: String!
+  path: [String!]
+  resourceId: ID!
+}
+
+"""Règle métier violée (déjà inscrit, cours complet, transition interdite…)."""
+type BusinessRuleError implements UserError {
+  code: UserErrorCode!
+  message: String!
+  path: [String!]
+}
+
+"""Les prérequis du cours ne sont pas validés."""
+type PrerequisiteNotMetError implements UserError {
+  code: UserErrorCode!
+  message: String!
+  path: [String!]
+  missingCourses: [Course!]!
+}
+
+# ---------------------------------------------------------------------
+#  Payloads de mutation
+#  Convention : le champ résultat est null si `errors` est non vide.
+# ---------------------------------------------------------------------
+
+type CoursePayload {
+  course: Course
+  errors: [UserError!]!
+}
+
+type ModulePayload {
+  module: Module
+  errors: [UserError!]!
+}
+
+type LessonPayload {
+  lesson: Lesson
+  errors: [UserError!]!
+}
+
+type ReorderLessonsPayload {
+  module: Module
+  errors: [UserError!]!
+}
+
+type EnrollmentPayload {
+  enrollment: Enrollment
+  errors: [UserError!]!
+}
+
+type LessonProgressPayload {
+  lessonProgress: LessonProgress
+  """Progression du cours recalculée (mise à jour de l'UI en une requête)."""
+  courseProgress: CourseProgress
+  """True si cette action a terminé le cours."""
+  courseCompleted: Boolean!
+  errors: [UserError!]!
+}
+
+type QuizResultPayload {
+  score: Int
+  passed: Boolean
+  lessonProgress: LessonProgress
+  errors: [UserError!]!
+}
+
+# ---------------------------------------------------------------------
+#  Query
+# ---------------------------------------------------------------------
+
+type Query {
+  """Récupération générique d'une entité par ID global (Relay)."""
+  node(id: ID!): Node
+
+  """Utilisateur authentifié courant (null si anonyme)."""
+  viewer: User
+
+  """Catalogue paginé avec recherche, filtres et tri."""
+  courses(
+    filter: CourseFilter
+    sort: CourseSort = RELEVANCE
+    first: Int = 20
+    after: String
+  ): CourseConnection!
+
+  """Détail d'un cours par ID ou slug (exactement un des deux)."""
+  course(id: ID, slug: String): Course
+
+  lesson(id: ID!): Lesson
+
+  categories: [Category!]!
+
+  """Inscriptions de l'étudiant courant."""
+  myEnrollments(
+    status: EnrollmentStatus
+    first: Int = 20
+    after: String
+  ): EnrollmentConnection! @auth(requires: [STUDENT])
+
+  """
+  Suivi de progression d'un apprenant sur un cours.
+  STUDENT : la sienne uniquement ; INSTRUCTOR : apprenants de ses cours ; ADMIN : tous.
+  """
+  studentProgress(courseId: ID!, studentId: ID): Enrollment
+    @auth(requires: [STUDENT, INSTRUCTOR, ADMIN])
+}
+
+# ---------------------------------------------------------------------
+#  Mutation
+# ---------------------------------------------------------------------
+
+type Mutation {
+  # --- Gestion de cours (formateurs) ---
+
+  """Crée un cours en statut DRAFT ; le viewer en devient formateur."""
+  createCourse(input: CreateCourseInput!): CoursePayload!
+    @auth(requires: [INSTRUCTOR, ADMIN])
+
+  updateCourse(input: UpdateCourseInput!): CoursePayload!
+    @auth(requires: [INSTRUCTOR, ADMIN])
+
+  """
+  Publie le cours (DRAFT/IN_REVIEW → PUBLISHED).
+  Échoue avec COURSE_HAS_NO_LESSONS si aucune leçon publiée.
+  """
+  publishCourse(courseId: ID!): CoursePayload!
+    @auth(requires: [INSTRUCTOR, ADMIN])
+
+  """Retire le cours du catalogue (PUBLISHED → ARCHIVED)."""
+  archiveCourse(courseId: ID!): CoursePayload!
+    @auth(requires: [INSTRUCTOR, ADMIN])
+
+  addModule(input: AddModuleInput!): ModulePayload!
+    @auth(requires: [INSTRUCTOR, ADMIN])
+
+  addLesson(input: AddLessonInput!): LessonPayload!
+    @auth(requires: [INSTRUCTOR, ADMIN])
+
+  updateLesson(input: UpdateLessonInput!): LessonPayload!
+    @auth(requires: [INSTRUCTOR, ADMIN])
+
+  """Publie une leçon et notifie les abonnés (déclenche `lessonPublished`)."""
+  publishLesson(lessonId: ID!): LessonPayload!
+    @auth(requires: [INSTRUCTOR, ADMIN])
+
+  reorderLessons(input: ReorderLessonsInput!): ReorderLessonsPayload!
+    @auth(requires: [INSTRUCTOR, ADMIN])
+
+  # --- Inscriptions (étudiants) ---
+
+  """
+  Inscrit un étudiant à un cours.
+  Erreurs métier : ALREADY_ENROLLED, COURSE_NOT_PUBLISHED, COURSE_FULL, PREREQUISITE_NOT_MET.
+  """
+  enrollInCourse(input: EnrollInCourseInput!): EnrollmentPayload!
+    @auth(requires: [STUDENT, ADMIN])
+
+  cancelEnrollment(enrollmentId: ID!): EnrollmentPayload!
+    @auth(requires: [STUDENT, ADMIN])
+
+  # --- Progression ---
+
+  """Enregistre une progression partielle (lecture vidéo…). Idempotente."""
+  updateLessonProgress(input: UpdateLessonProgressInput!): LessonProgressPayload!
+    @auth(requires: [STUDENT])
+
+  """Marque une leçon VIDEO/ARTICLE comme terminée. Idempotente."""
+  completeLesson(input: CompleteLessonInput!): LessonProgressPayload!
+    @auth(requires: [STUDENT])
+
+  """Soumet un quiz : correction côté serveur, leçon validée si score ≥ passingScore."""
+  submitQuiz(input: SubmitQuizInput!): QuizResultPayload!
+    @auth(requires: [STUDENT])
+}
+
+# ---------------------------------------------------------------------
+#  Subscription
+# ---------------------------------------------------------------------
+
+type Subscription {
+  """Nouvelle leçon publiée dans un cours (inscrits et formateurs du cours)."""
+  lessonPublished(courseId: ID!): Lesson!
+    @auth(requires: [STUDENT, INSTRUCTOR, ADMIN])
+
+  """
+  Progression mise à jour.
+  - `enrollmentId` : un étudiant suit sa propre progression (multi-appareils) ;
+  - `courseId` : un formateur suit en direct l'activité de sa classe.
+  Exactement un des deux arguments doit être fourni.
+  """
+  progressUpdated(enrollmentId: ID, courseId: ID): Enrollment!
+    @auth(requires: [STUDENT, INSTRUCTOR, ADMIN])
+}

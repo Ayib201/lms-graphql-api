@@ -1,0 +1,40 @@
+meta {
+  name: Progression finale
+  type: graphql
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{aliceToken}}
+}
+
+body:graphql {
+  query Final($courseId: ID!) {
+    studentProgress(courseId: $courseId) {
+      status completedAt
+      progress {
+        percentage nextLesson { title }
+        lessons { lesson { title type } status bestScore attempts }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "courseId": "{{courseGraphqlId}}"
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+}

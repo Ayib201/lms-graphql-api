@@ -1,0 +1,44 @@
+meta {
+  name: Inscrits d’un de mes cours (Course.enrollments)
+  type: graphql
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{inesToken}}
+}
+
+body:graphql {
+  query Enrollments($id: ID!) {
+    course(id: $id) {
+      title enrollmentsCount
+      enrollments(first: 10) {
+        totalCount
+        edges { node { status student { displayName email } progress { percentage } } }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{courseGraphqlId}}"
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+}
+
+docs {
+  Champ protégé par `@auth(requires: [INSTRUCTOR, ADMIN])` + vérification « formateur de CE cours ». Note : l’email d’un étudiant reste masqué (null) pour un formateur (`@ownerOrAdmin`).
+}

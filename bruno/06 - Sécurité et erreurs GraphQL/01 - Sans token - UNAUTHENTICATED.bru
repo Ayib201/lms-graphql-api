@@ -1,0 +1,21 @@
+meta {
+  name: Sans token - UNAUTHENTICATED
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query { myEnrollments { totalCount } }
+}
+
+tests {
+  test("erreur GraphQL UNAUTHENTICATED", function () {
+    expect(res.body.errors[0].extensions.code).to.equal("UNAUTHENTICATED");
+  });
+}

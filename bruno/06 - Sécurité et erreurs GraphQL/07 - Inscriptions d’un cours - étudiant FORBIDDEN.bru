@@ -1,0 +1,33 @@
+meta {
+  name: Inscriptions d’un cours - étudiant FORBIDDEN
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{aliceToken}}
+}
+
+body:graphql {
+  query { course(slug: "maitriser-graphql") { title enrollments { totalCount } } }
+}
+
+tests {
+  test("erreur GraphQL FORBIDDEN", function () {
+    expect(res.body.errors[0].extensions.code).to.equal("FORBIDDEN");
+  });
+
+  test("erreur localisée sur le champ via path", function () {
+    expect(res.body.errors[0].path).to.deep.equal(["course", "enrollments"]);
+  });
+}
+
+docs {
+  Erreur au niveau du champ : GraphQL renvoie une réponse partielle avec `errors[].path`.
+}

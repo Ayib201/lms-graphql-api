@@ -1,0 +1,56 @@
+meta {
+  name: enrollInCourse - PREREQUISITE_NOT_MET (Bob → GraphQL)
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{bobToken}}
+}
+
+body:graphql {
+  mutation Enroll($input: EnrollInCourseInput!) {
+    enrollInCourse(input: $input) {
+      enrollment { id status enrolledAt course { title } student { displayName } }
+      errors {
+        __typename code message path
+        ... on PrerequisiteNotMetError { missingCourses { title slug } }
+        ... on NotFoundError { resourceId }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "courseId": "{{courseGraphqlId}}"
+    }
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("enrollInCourse : erreur métier PREREQUISITE_NOT_MET", function () {
+    const payload = res.body.data.enrollInCourse;
+    expect(payload.errors[0].code).to.equal("PREREQUISITE_NOT_MET");
+  });
+
+  test("missingCourses renseigné", function () {
+    expect(res.body.data.enrollInCourse.errors[0].missingCourses[0].slug).to.equal("introduction-api-rest");
+  });
+}
+
+docs {
+  Bob n’a pas TERMINÉ « Introduction aux API REST ». L’erreur typée porte la liste des cours manquants.
+}

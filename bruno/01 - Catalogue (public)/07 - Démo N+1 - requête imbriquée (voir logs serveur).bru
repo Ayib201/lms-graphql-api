@@ -1,0 +1,38 @@
+meta {
+  name: Démo N+1 - requête imbriquée (voir logs serveur)
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query DataLoaderDemo {
+    courses(first: 20) {
+      edges {
+        node {
+          title
+          enrollmentsCount
+          instructors { displayName }
+          prerequisites { title }
+          modules { title lessons { title } }
+        }
+      }
+    }
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+}
+
+docs {
+  Regardez la console du serveur : chaque relation est chargée en UN seul batch (`[db] SELECT ... batch de N clé(s)`), quel que soit le nombre de cours — c’est l’effet du DataLoader.
+}

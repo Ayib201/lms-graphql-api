@@ -1,0 +1,49 @@
+meta {
+  name: updateCourse - mise à jour partielle
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{inesToken}}
+}
+
+body:graphql {
+  mutation UpdateCourse($input: UpdateCourseInput!) {
+    updateCourse(input: $input) {
+      course { id title summary capacity tags updatedAt }
+      errors { code message path }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "courseId": "{{newCourseId}}",
+      "capacity": 25,
+      "tags": [
+        "graphql",
+        "federation",
+        "microservices"
+      ]
+    }
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("updateCourse : aucune erreur métier", function () {
+    expect(res.body.data.updateCourse.errors).to.have.length(0);
+  });
+}

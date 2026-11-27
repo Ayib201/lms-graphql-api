@@ -1,0 +1,46 @@
+meta {
+  name: updateLessonProgress - reprise vidéo
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{aliceToken}}
+}
+
+body:graphql {
+  mutation UpdateProgress($input: UpdateLessonProgressInput!) {
+    updateLessonProgress(input: $input) {
+      lessonProgress { lesson { title } status lastPositionSeconds startedAt completedAt }
+      courseProgress { percentage completedLessonsCount totalLessonsCount nextLesson { title } }
+      courseCompleted
+      errors { __typename code message path }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "lessonId": "{{lessonDataLoaderVideoId}}",
+      "lastPositionSeconds": 300
+    }
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("updateLessonProgress : aucune erreur métier", function () {
+    expect(res.body.data.updateLessonProgress.errors).to.have.length(0);
+  });
+}

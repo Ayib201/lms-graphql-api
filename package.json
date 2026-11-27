@@ -1,0 +1,22 @@
+{
+  "name": "lms-graphql-api",
+  "version": "1.0.0",
+  "description": "API GraphQL d'un système de gestion de cours de formation (LMS) — exercice d'architecture",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@graphql-tools/schema": "^10.1.5",
+    "@graphql-tools/utils": "^12.1.0",
+    "dataloader": "^2.2.3",
+    "graphql": "^16.15.0",
+    "graphql-yoga": "^5.24.6"
+  }
+}

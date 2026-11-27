@@ -1,0 +1,46 @@
+meta {
+  name: completeLesson - refusé pour un quiz
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{aliceToken}}
+}
+
+body:graphql {
+  mutation Complete($input: CompleteLessonInput!) {
+    completeLesson(input: $input) {
+      lessonProgress { lesson { title } status lastPositionSeconds startedAt completedAt }
+      courseProgress { percentage completedLessonsCount totalLessonsCount nextLesson { title } }
+      courseCompleted
+      errors { __typename code message path }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "lessonId": "{{lessonQuizId}}"
+    }
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("completeLesson : erreur métier INVALID_STATE_TRANSITION", function () {
+    const payload = res.body.data.completeLesson;
+    expect(payload.errors[0].code).to.equal("INVALID_STATE_TRANSITION");
+  });
+}

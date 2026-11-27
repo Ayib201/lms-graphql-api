@@ -1,0 +1,30 @@
+meta {
+  name: Email d’un autre utilisateur masqué (@ownerOrAdmin)
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{aliceToken}}
+}
+
+body:graphql {
+  query { course(slug: "maitriser-graphql") { instructors { displayName email } } }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("email masqué = null", function () {
+    expect(res.body.data.course.instructors[0].email).to.equal(null);
+  });
+}

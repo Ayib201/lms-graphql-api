@@ -1,0 +1,46 @@
+meta {
+  name: publishCourse - erreur COURSE_HAS_NO_LESSONS
+  type: graphql
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{inesToken}}
+}
+
+body:graphql {
+  mutation Publish($courseId: ID!) {
+    publishCourse(courseId: $courseId) {
+      course { id status }
+      errors { __typename code message path }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "courseId": "{{newCourseId}}"
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("publishCourse : erreur métier COURSE_HAS_NO_LESSONS", function () {
+    const payload = res.body.data.publishCourse;
+    expect(payload.errors[0].code).to.equal("COURSE_HAS_NO_LESSONS");
+  });
+}
+
+docs {
+  Les leçons existent mais aucune n’est encore publiée → règle métier violée.
+}

@@ -1,0 +1,56 @@
+meta {
+  name: Recherche et filtres
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Search($filter: CourseFilter, $sort: CourseSort) {
+    courses(filter: $filter, sort: $sort, first: 10) {
+      totalCount
+      edges {
+        node {
+          title level tags durationMinutes enrollmentsCount
+          category { name parent { name } }
+          instructors { displayName }
+        }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "filter": {
+      "query": "api",
+      "levels": [
+        "BEGINNER",
+        "INTERMEDIATE"
+      ],
+      "categoryId": "{{categoryWebId}}",
+      "maxDurationMinutes": 600
+    },
+    "sort": "RELEVANCE"
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("2 cours API trouvés (sous-catégorie incluse)", function () {
+    expect(res.body.data.courses.totalCount).to.equal(2);
+  });
+}
+
+docs {
+  Recherche plein texte + filtres combinés en ET. `categoryId` = « Développement web » : inclut la sous-catégorie « APIs ».
+}

@@ -1,0 +1,58 @@
+meta {
+  name: Détail d’un cours par slug (anonyme)
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query CourseDetail($slug: String!) {
+    course(slug: $slug) {
+      id title description level status language tags durationMinutes lessonsCount capacity
+      instructors { displayName headline bio }
+      prerequisites { title slug }
+      modules {
+        position title durationMinutes
+        lessons {
+          position title type durationMinutes isPreview
+          content {
+            __typename
+            ... on VideoContent { videoUrl durationSeconds }
+            ... on ArticleContent { estimatedReadingMinutes }
+            ... on QuizContent { passingScore questions { prompt } }
+          }
+        }
+      }
+      viewerEnrollment { id }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "slug": "maitriser-graphql"
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("contenu visible uniquement pour l'aperçu gratuit", function () {
+    const lessons = res.body.data.course.modules[0].lessons;
+    expect(lessons[0].isPreview).to.equal(true);
+    expect(lessons[0].content).to.not.equal(null);
+    expect(lessons[1].content).to.equal(null);
+  });
+}
+
+docs {
+  Un visiteur anonyme voit la structure du cours mais `content` est null, sauf pour les leçons `isPreview`. La leçon brouillon du module 2 n’apparaît pas.
+}

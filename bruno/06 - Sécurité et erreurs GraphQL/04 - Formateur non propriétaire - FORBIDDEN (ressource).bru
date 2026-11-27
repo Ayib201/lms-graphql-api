@@ -1,0 +1,37 @@
+meta {
+  name: Formateur non propriétaire - FORBIDDEN (ressource)
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{karimToken}}
+}
+
+body:graphql {
+  mutation Archive($courseId: ID!) {
+    archiveCourse(courseId: $courseId) { course { id status } errors { code } }
+  }
+}
+
+body:graphql:vars {
+  {
+    "courseId": "{{courseGraphqlId}}"
+  }
+}
+
+tests {
+  test("erreur GraphQL FORBIDDEN", function () {
+    expect(res.body.errors[0].extensions.code).to.equal("FORBIDDEN");
+  });
+}
+
+docs {
+  Karim a bien le rôle INSTRUCTOR (directive OK) mais n’est pas formateur de ce cours → refus par la couche domaine.
+}

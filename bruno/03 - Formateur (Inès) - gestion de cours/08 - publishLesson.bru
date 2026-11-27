@@ -1,0 +1,45 @@
+meta {
+  name: publishLesson
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{inesToken}}
+}
+
+body:graphql {
+  mutation PublishLesson($lessonId: ID!) {
+    publishLesson(lessonId: $lessonId) {
+      lesson { id title isPublished publishedAt }
+      errors { code message }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "lessonId": "{{newLessonVideoId}}"
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("publishLesson : aucune erreur métier", function () {
+    expect(res.body.data.publishLesson.errors).to.have.length(0);
+  });
+}
+
+docs {
+  Déclenche aussi la subscription `lessonPublished` (voir README).
+}

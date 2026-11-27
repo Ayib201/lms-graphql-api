@@ -1,0 +1,72 @@
+meta {
+  name: addLesson - quiz
+  type: graphql
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{inesToken}}
+}
+
+body:graphql {
+  mutation AddLesson($input: AddLessonInput!) {
+    addLesson(input: $input) {
+      lesson {
+        id title type position
+        content { ... on QuizContent { passingScore questions { id prompt allowMultiple choices { id label } } } }
+      }
+      errors { code message path }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "moduleId": "{{newModuleId}}",
+      "title": "Quiz fédération",
+      "durationMinutes": 5,
+      "content": {
+        "quiz": {
+          "passingScore": 50,
+          "questions": [
+            {
+              "prompt": "Quelle directive marque une entité partagée ?",
+              "choices": [
+                {
+                  "label": "@key",
+                  "isCorrect": true
+                },
+                {
+                  "label": "@auth",
+                  "isCorrect": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+
+script:post-response {
+  if (res.body.data?.addLesson?.lesson) bru.setVar("newLessonQuizId", res.body.data.addLesson.lesson.id);
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("addLesson : aucune erreur métier", function () {
+    expect(res.body.data.addLesson.errors).to.have.length(0);
+  });
+}

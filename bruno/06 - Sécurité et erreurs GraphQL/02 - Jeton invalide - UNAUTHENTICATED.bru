@@ -1,0 +1,29 @@
+meta {
+  name: Jeton invalide - UNAUTHENTICATED
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: jeton-invalide
+}
+
+body:graphql {
+  query { viewer { id } }
+}
+
+tests {
+  test("erreur GraphQL UNAUTHENTICATED", function () {
+    expect(res.body.errors[0].extensions.code).to.equal("UNAUTHENTICATED");
+  });
+}
+
+docs {
+  Le header contient un jeton inconnu du serveur.
+}

@@ -1,0 +1,45 @@
+meta {
+  name: cancelEnrollment (Bob)
+  type: graphql
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{bobToken}}
+}
+
+body:graphql {
+  mutation Cancel($enrollmentId: ID!) {
+    cancelEnrollment(enrollmentId: $enrollmentId) {
+      enrollment { id status course { title } }
+      errors { code message path }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "enrollmentId": "{{bobEnrollmentId}}"
+  }
+}
+
+tests {
+  test("HTTP 200 et pas d'erreur GraphQL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.errors).to.be.undefined;
+  });
+
+  test("cancelEnrollment : aucune erreur métier", function () {
+    expect(res.body.data.cancelEnrollment.errors).to.have.length(0);
+  });
+}
+
+docs {
+  Exécuter « enrollInCourse - succès » avant.
+}
